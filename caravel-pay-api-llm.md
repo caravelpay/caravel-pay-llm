@@ -59,6 +59,9 @@ with test vectors. Human docs: https://caravelpay.app/docs/ · OpenAPI 3.1: `ope
     Checkouts made with the old credentials still finish on the old merchant and their webhooks are
     signed with the old secret, so keep accepting it for at least 24 hours after its last checkout.
 12. **Make the API base URL configurable** (staging may use `http://127.0.0.1:<port>`; production is HTTPS).
+13. **Never fulfil a test checkout.** A checkout created with `"test": true` (§4.10) answers `"test": true`
+    on `GET /v1/checkouts/{id}`: treat it as not paid whatever its status. Accept test webhooks only while
+    your integration is in test mode, and hide the payment option from real buyers meanwhile.
 
 ## 3. Request signing
 
@@ -217,6 +220,7 @@ Body (all strings; unknown fields refused):
 | `callback_url` | yes | HTTPS on the merchant's origins; receives this checkout's webhooks |
 | `fee_mode` | no | `"seller"`, `"split"` or `"buyer"`: who pays the fees for this checkout (§4.8). Without it the merchant's default applies |
 | `fx_buffer_bps` | no | integer 0–500 (basis points), only with a `currency` other than USD: the merchant's own margin on the converted amount (§4.9). Refused with USD |
+| `test` | no | boolean. `true` creates a test checkout (§4.10): no real payment, same keys. `false` or absent: a real checkout |
 
 Optional header `Idempotency-Key` (8–128 printable ASCII); without it `order_id` is the idempotency key.
 
@@ -240,6 +244,7 @@ Optional header `Idempotency-Key` (8–128 printable ASCII); without it `order_i
 
 Newest first. `limit` 1–100 (default 20), `cursor` = `next_cursor` of the previous page (`null` on the
 last page). `200` → `{data: [checkout…], next_cursor}`. Sign the path **with** the query string.
+Real checkouts only; add `test=true` to list test checkouts instead (§4.10).
 
 ### 4.6 Payment links
 
@@ -321,6 +326,25 @@ Supported: `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `NZD`, `SEK`, `NOK`, `DKK`, `CHF`,
  "amount": "45.00", "currency": "EUR", "expires_at": "2026-11-09T15:04:12Z", "usd_amount": "48.60", "fx_rate": "1.08"}
 ```
 
+### 4.10 Test mode (`"test": true`)
+
+Add `"test": true` to `POST /v1/checkouts` (or to a signed `POST /v1/payment-links`) with the normal keys.
+There is no separate test account or key. A test checkout:
+
+- has an id `chk_test_…` and `"test": true` on every object and webhook (top level and in `data`; event ids
+  `evt_test_…`);
+- has no deposit address and no card provider: nothing is charged, no fee, no payout, no funds. It never
+  counts toward limits. It also works while the merchant is waiting for approval or paused;
+- opens the real hosted page with a "Test mode — no real payment" banner and a test panel where the
+  merchant picks the outcome: pay in full (`confirming` → `paid`), pay part (`confirming` → `underpaid`
+  with half in `paid_amount`, then "pay the rest" → `paid`), pay after expiry (`expired` → `review`, then
+  "accept" → `paid`), or let it expire (`expired`);
+- sends the same signed webhooks as a real checkout (retried for up to an hour); a paid one has a `payout`
+  with the amount a real payout would be and a `tx_hash` of all zeros.
+
+Every other field is validated exactly as for a real checkout. The same `order_id` returns the same test
+checkout; test and real checkouts never share an `order_id` (`409 order_id_conflict`).
+
 ## 5. Objects
 
 ### 5.1 Checkout
@@ -353,9 +377,10 @@ Supported: `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `NZD`, `SEK`, `NOK`, `DKK`, `CHF`,
 - `usd_amount` and `fx_rate` (and `fx_buffer_bps` when one was sent) appear only on a checkout in another
   currency (§4.9); `amount` and `currency` are then the store's own. `paid_amount` and the payout are in
   US dollars for every checkout.
+- `test` (`true`) appears only on a test checkout (§4.10); a real checkout never has it.
 - The create response (`201`/`200`) has only `id, checkout_url, status, amount, currency, expires_at`
   (plus `fee_mode` and `buyer_total_estimate` for `split` and `buyer`, and `usd_amount` and `fx_rate`
-  for another currency).
+  for another currency, and `test` for a test checkout).
 
 ### 5.2 Statuses
 
