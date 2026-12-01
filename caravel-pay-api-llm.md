@@ -14,8 +14,9 @@ with test vectors. Human docs: https://caravelpay.app/docs/ · OpenAPI 3.1: `ope
   can pass the fees to the buyer instead.
 - Payouts are automatic and per checkout, in the token the buyer paid with, never swapped: card
   payments and USDC arrive as USDC, USDC.e as USDC.e, POL as POL.
-- **No accounts, logins, dashboards or test mode.** `POST /v1/connect` returns a merchant id and a
-  secret; those credentials are the merchant. Test with a small real payment.
+- **No accounts, logins or dashboards.** `POST /v1/connect` returns a merchant id and a secret;
+  those credentials are the merchant. Test with `"test": true` first (§4.10), then with a real payment:
+  about 30.00 USD by card (several card providers refuse smaller amounts), or 1.00 from a crypto wallet.
 - Prices are strings in the merchant's own currency: `USD`, or one of 26 others (EUR, GBP, SEK, JPY and so
   on, §4.9). Anything but USD is converted to US dollars once, when the checkout is created. **Buyers are
   always charged in US dollars and merchants are always paid in USDC**; fees and payouts are in US dollars.
@@ -212,7 +213,7 @@ Body (all strings; unknown fields refused):
 | Field | Required | Rules |
 |---|---|---|
 | `order_id` | yes | 1–128 characters, no control characters, unique per merchant |
-| `amount` | yes | a string in the currency's own decimals: two (`"136.41"`), none for JPY and KRW (`"5000"`). Its US dollar value must be `1.00` to `1000000.00` (per-merchant limits may be lower) |
+| `amount` | yes | a string in the currency's own decimals: two (`"136.41"`), none for JPY and KRW (`"5000"`). Its US dollar value must be `1.00` to `1000000.00` (no per-merchant cap on the amount) |
 | `currency` | yes | `"USD"`, or a converted currency (§4.9): the store's own currency, never converted by you |
 | `customer_email` | no | pre-fills the buyer's email |
 | `return_url` | yes | HTTPS on the merchant's origins; where the buyer goes after paying |
@@ -250,7 +251,7 @@ Real checkouts only; add `test=true` to list test checkouts instead (§4.10).
 
 - `POST /v1/payment-links`. **Unsigned** (no API keys): body `{payout_address, amount, currency, description?, min_amount?, max_amount?, reusable?, fee_mode?}` → `201 {id, url}`; such links send no webhooks (30 per hour per IP).
   **Signed**: body without `payout_address`, optionally `return_url`, `callback_url`, `fee_mode` → `201` full link object; its checkouts appear in `GET /v1/checkouts` and send webhooks to `callback_url`.
-  `amount` `null` lets the buyer enter it within `min_amount`–`max_amount` (default 1.00 to the per-checkout limit; 2500.00 for new merchants). `reusable: false` closes the link after one paid checkout. `description` is plain text, at most 80 characters, no links. `fee_mode` (§4.8) applies to every checkout the link opens; a link object shows it only when it is `split` or `buyer`.
+  `amount` `null` lets the buyer enter it within `min_amount`–`max_amount` (default 1.00 to 1000000.00; links made with or without API keys alike). `reusable: false` closes the link after one paid checkout. `description` is plain text, at most 80 characters, no links. `fee_mode` (§4.8) applies to every checkout the link opens; a link object shows it only when it is `split` or `buyer`.
 - `GET /v1/payment-links/{id}` (signed) → `{id, url, status (active|completed|deactivated), amount, min_amount, max_amount, currency, description, reusable, return_url, callback_url, payments_count, checkouts_count, created_at, deactivated_at}`.
 - `POST /v1/payment-links/{id}/deactivate` (signed, body `{}`) → the link, now `deactivated`; open checkouts can still be paid; permanent.
 
@@ -309,7 +310,7 @@ Supported: `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `NZD`, `SEK`, `NOK`, `DKK`, `CHF`,
   cent) and `fx_rate` (US dollars for one unit, 8 significant digits, a string). A USD checkout has
   neither field and is unchanged.
 - Everything downstream is in US dollars: what the buyer is charged, card-provider and Caravel fees,
-  `buyer_total_estimate`, `paid_amount`, the `1.00` minimum, merchant limits and the payout (USDC).
+  `buyer_total_estimate`, `paid_amount`, the `1.00` minimum, the `1000000.00` maximum and the payout (USDC).
 - **Mark an order paid from `status`** (after checking `amount` and `currency` equal what you sent).
   Never compare `usd_amount`, `paid_amount` or the payout with a total in the store's currency.
 - `fx_buffer_bps` (0–500) adds the merchant's margin: `usd_amount` = `amount` × `fx_rate` × (1 + bps/10000),
@@ -431,7 +432,7 @@ humans and may change; `param` names the field or header. `429` and `503` carry 
 | `merchant_pending_review` | 403 | merchant awaiting approval | later |
 | `not_found` | 404 | no such checkout/link for this merchant, or no such endpoint | no |
 | `order_id_conflict` | 409 | `order_id` already used with different details | no; new `order_id` |
-| `limit_exceeded` | 409 | a per-merchant limit (order size, daily count/volume, open checkouts), or the wallet's merchant limit on connect | no / later |
+| `limit_exceeded` | 409 | a per-merchant count limit (checkouts a day, open checkouts; never the amount), or the wallet's merchant limit on connect | no / later |
 | `rate_limited` | 429 | too many requests | yes, after `Retry-After` |
 | `server_error` | 500 | unexpected error | yes, with backoff and the same `order_id` |
 | `service_unavailable` | 503 | new checkouts (or new merchants) briefly unavailable | yes, after `Retry-After`, same `order_id` |
