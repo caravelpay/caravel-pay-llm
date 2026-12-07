@@ -461,7 +461,13 @@ re-fetches and maps statuses as above:
 
 - WooCommerce plugin; PrestaShop 1.7.7+/8 module; OpenCart 4.0.2+ extension (`caravelpay.ocmod.zip`);
   Magento 2 / Adobe Commerce / Mage-OS module; WHMCS, Easy Digital Downloads, FOSSBilling, Paymenter,
-  Blesta, HostBill and Clientexec gateways.
+  Blesta, HostBill, Clientexec, WISECP (5 or 3.x) and BILLmanager 6 gateways.
+- Upmind: a small PHP bridge the merchant hosts (`caravel-pay-upmind.zip`). Upmind has no installable
+  payment gateways, so clients see Upmind's Offline payment provider and a pay link.
+- Shopify: don't write API code. The store connects through the Shopify Bridge at
+  `https://caravelpay.app/shopify/`; steps for an AI assistant are in
+  `https://caravelpay.app/docs/shopify-ai.md`.
+- Downloads, versions, checksums and install guides for all of these: `https://caravelpay.app/plugins.md`.
 - Laravel package `caravelpay/caravel-laravel` (webhook route + `caravel.webhook` middleware, events
   `CheckoutPaid`, `CheckoutUnderpaid`, `CheckoutExpired`, `CheckoutReview`).
 - PHP SDK `caravelpay/caravel-php` (`CaravelPay\Client`, `CaravelPay\Webhook::verify()`) and the Node.js SDK.
